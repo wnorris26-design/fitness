@@ -8,6 +8,7 @@ let foodDate = today();
 let trendEx = null;
 let sheet = null;        // { mode: 'session'|'plan', idx|slotKey, reason }
 let resetArmed = false;
+let freshArmed = false;
 let rest = null;         // { end, total }
 let restTick = null;
 
@@ -486,6 +487,15 @@ function viewMe() {
     </div>
     <p class="small muted">Carbs fill whatever calories protein and fat leave.</p>
   </section>
+  <section class="card fresh">
+    <h3>Start fresh</h3>
+    <p class="small">Clears your workouts, food log and weigh-ins, and starts Block 1, Week 1 on the day you pick. Your profile, calorie targets, plan changes and saved foods stay.</p>
+    <div class="form-grid">
+      <label>Day one<input id="fr-date" type="date" value="${(() => { const d = new Date(); d.setDate(d.getDate() + 1); return today(d); })()}"></label>
+      <label>Starting weight lb<input id="fr-lb" inputmode="decimal" value="${p.weightLb}"></label>
+    </div>
+    <button class="btn ${freshArmed ? 'danger' : 'primary'}" data-act="fresh">${freshArmed ? 'Tap again to clear history and start' : 'Start fresh'}</button>
+  </section>
   <section class="card">
     <h3>Your data</h3>
     <p class="small muted">Everything is stored on this phone only. Export a backup now and then, or to move to a new phone.</p>
@@ -544,7 +554,7 @@ function render() {
 // ---------------- Events ----------------
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('[data-tab]');
-  if (t) { tab = t.dataset.tab; resetArmed = false; try { localStorage.setItem('workoutpal.tab', tab); } catch {} render(); window.scrollTo(0, 0); return; }
+  if (t) { tab = t.dataset.tab; resetArmed = false; freshArmed = false; try { localStorage.setItem('workoutpal.tab', tab); } catch {} render(); window.scrollTo(0, 0); return; }
   const a = ev.target.closest('[data-act]');
   if (!a) return;
   const act = a.dataset.act;
@@ -628,6 +638,20 @@ document.addEventListener('click', (ev) => {
       if (a.dataset.armed) { state.sessions = state.sessions.filter((x) => x.id !== a.dataset.id); persist(); render(); return; }
       a.dataset.armed = '1'; a.textContent = 'Tap again to delete'; a.classList.add('danger'); return;
     case 'export': exportData(); return;
+    case 'fresh': {
+      if (!freshArmed) { freshArmed = true; const d = $('#fr-date').value, lb = $('#fr-lb').value; render(); $('#fr-date').value = d; $('#fr-lb').value = lb; return; }
+      const start = $('#fr-date').value || today();
+      const lb = num($('#fr-lb').value) || state.profile.weightLb;
+      state.sessions = []; state.activeId = null; state.foods = {};
+      state.weights = [{ date: start, lb }];
+      state.profile.weightLb = lb; state.profile.startDate = start;
+      state.block = { n: 1, start };
+      freshArmed = false; stopRest(); saveNow(state);
+      tab = 'today'; try { localStorage.setItem('workoutpal.tab', tab); } catch {}
+      render(); window.scrollTo(0, 0);
+      toast(`Fresh start: day one is ${new Date(start + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`);
+      return;
+    }
     case 'reset':
       if (!resetArmed) { resetArmed = true; render(); return; }
       state = defaultState(); resetArmed = false; saveNow(state); render(); toast('All data erased'); return;
